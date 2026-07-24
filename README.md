@@ -43,3 +43,22 @@ Operational security is achieved through procedural controls, including the use 
 The objective of this project is not to invent new cryptography, but to provide a simple, documented, and repeatable method of using trusted cryptographic software correctly.
 
 Security should arise from sound architecture, well-understood tools, and disciplined operational practice rather than hidden implementation details. A deployment should be reproducible from this repository alone, provided the necessary third-party software and the correct encryption passphrase are available.
+
+## Getting started
+
+Bolthole includes a small shell interface that mounts a VeraCrypt volume,
+previews or applies an `rsync` transfer, and safely dismounts it. VeraCrypt owns
+all cryptographic operations and credential prompts; Bolthole does not accept,
+store, or log passphrases.
+
+```sh
+./install.sh
+./bin/bolthole check
+./bin/bolthole mount /path/to/volume.hc vault
+./bin/bolthole sync /path/to/source vault       # preview only
+./bin/bolthole sync /path/to/source vault --apply
+./bin/bolthole unmount vault
+```
+
+Read [the setup and operating guide](docs/SETUP.md) before using real data.
+Run the dependency-free test suite with `./tests/test_bolthole.sh`.

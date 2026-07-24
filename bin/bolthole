@@ -1,0 +1,122 @@
+#!/bin/sh
+
+# A small, auditable wrapper around VeraCrypt and rsync. Cryptographic work and
+# passphrase handling are deliberately left to VeraCrypt.
+set -eu
+
+PROGRAM=${0##*/}
+MOUNT_ROOT=${BOLTHOLE_MOUNT_ROOT:-"${XDG_RUNTIME_DIR:-/tmp}/bolthole-${UID:-$(id -u)}"}
+
+usage() {
+    cat <<EOF
+Usage:
+  $PROGRAM check
+  $PROGRAM mount VOLUME [NAME]
+  $PROGRAM status [NAME]
+  $PROGRAM sync SOURCE NAME [--apply] [--delete]
+  $PROGRAM unmount [NAME]
+
+NAME defaults to vault. Synchronisation is a dry run unless --apply is given;
+--delete additionally removes destination files absent from SOURCE.
+
+Environment:
+  BOLTHOLE_MOUNT_ROOT  parent directory for mount points
+EOF
+}
+
+die() {
+    printf '%s: %s\n' "$PROGRAM" "$*" >&2
+    exit 1
+}
+
+need() {
+    command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
+}
+
+valid_name() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*|.|..) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+mount_point() {
+    name=${1:-vault}
+    valid_name "$name" || die "invalid vault name: $name"
+    printf '%s/%s\n' "$MOUNT_ROOT" "$name"
+}
+
+is_mounted() {
+    point=$1
+    if command -v mountpoint >/dev/null 2>&1; then
+        mountpoint -q "$point"
+    else
+        veracrypt --text --list "$point" >/dev/null 2>&1
+    fi
+}
+
+command=${1:-help}
+case "$command" in
+    check)
+        need veracrypt
+        need rsync
+        printf 'Dependencies available. Mount root: %s\n' "$MOUNT_ROOT"
+        ;;
+    mount)
+        [ "$#" -ge 2 ] && [ "$#" -le 3 ] || die "mount requires VOLUME and optional NAME"
+        need veracrypt
+        volume=$2
+        [ -f "$volume" ] || [ -b "$volume" ] || die "volume does not exist: $volume"
+        point=$(mount_point "${3:-vault}")
+        mkdir -p "$point"
+        chmod 700 "$MOUNT_ROOT" "$point"
+        is_mounted "$point" && die "already mounted: $point"
+        printf 'Mounting %s at %s; VeraCrypt will request credentials.\n' "$volume" "$point"
+        veracrypt --text --mount "$volume" "$point"
+        ;;
+    status)
+        [ "$#" -le 2 ] || die "status accepts only an optional NAME"
+        need veracrypt
+        point=$(mount_point "${2:-vault}")
+        if is_mounted "$point"; then
+            printf 'mounted: %s\n' "$point"
+        else
+            printf 'not mounted: %s\n' "$point"
+            exit 1
+        fi
+        ;;
+    sync)
+        [ "$#" -ge 3 ] || die "sync requires SOURCE and NAME"
+        need rsync
+        source=$2
+        point=$(mount_point "$3")
+        shift 3
+        [ -d "$source" ] || die "source directory does not exist: $source"
+        is_mounted "$point" || die "vault is not mounted: $point"
+        apply=false
+        delete=false
+        for option in "$@"; do
+            case "$option" in
+                --apply) apply=true ;;
+                --delete) delete=true ;;
+                *) die "unknown sync option: $option" ;;
+            esac
+        done
+        set -- -a --human-readable --itemize-changes
+        [ "$apply" = true ] || set -- "$@" --dry-run
+        [ "$delete" = false ] || set -- "$@" --delete
+        printf '%s synchronization from %s to %s\n' "$(if [ "$apply" = true ]; then printf Applying; else printf Previewing; fi)" "$source" "$point"
+        rsync "$@" -- "$source/" "$point/"
+        ;;
+    unmount)
+        [ "$#" -le 2 ] || die "unmount accepts only an optional NAME"
+        need veracrypt
+        point=$(mount_point "${2:-vault}")
+        is_mounted "$point" || die "vault is not mounted: $point"
+        veracrypt --text --dismount "$point"
+        rmdir "$point" 2>/dev/null || true
+        printf 'Unmounted %s\n' "$point"
+        ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; die "unknown command: $command" ;;
+esac

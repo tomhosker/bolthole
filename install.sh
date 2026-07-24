@@ -1,29 +1,20 @@
 #!/bin/sh
 
-### This script installs the software suite used in this project.
+# Install the non-cryptographic runtime dependencies. VeraCrypt must be
+# installed separately from a package verified against its publisher's
+# signature; see docs/SETUP.md.
+set -eu
 
-set -e  # Crash on the first non-zero exit code.
+command -v apt-get >/dev/null 2>&1 || {
+    echo "This installer currently supports apt-based systems only." >&2
+    exit 1
+}
 
-# Local constants.
-PIAPPS_URL="https://raw.githubusercontent.com/Botspot/pi-apps/master/install"
-# Paths.
-PIAPPS_MANAGE="$HOME/pi-apps/manage"
+sudo apt-get update
+sudo apt-get install --yes rsync
 
-##########
-# BASICS #
-##########
-
-sudo apt install --yes gedit gedit-plugin-draw-spaces  # Text editor.
-wget -qO- $PIAPPS_URL | bash  # Install Pi-Apps.
-
-##############
-# ENCRYPTION #
-##############
-
-$PIAPPS_MANAGE install VeraCrypt  # Install encryption software.
-
-###################
-# SYNCHRONISATION #
-###################
-
-sudo apt install --yes grsync  # Install synchronisation software.
+if ! command -v veracrypt >/dev/null 2>&1; then
+    echo "rsync installed. VeraCrypt is still required; follow docs/SETUP.md."
+else
+    echo "Bolthole dependencies are available. Run: ./bin/bolthole check"
+fi

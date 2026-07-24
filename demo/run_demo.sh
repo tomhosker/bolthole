@@ -14,12 +14,13 @@ PATH_TO_DEMO_DIR_DST="$HOME/bolthole_demo"
 # RUN DEMO #
 ############
 
-# Create demo directory.
-rm -rf $PATH_TO_DEMO_DIR_DST
-mkdir --parents $PATH_TO_DEMO_DIR_DST
-for item in "$PATH_TO_DEMO_DIR_SRC/*"; do
-    cp -r $item $PATH_TO_DEMO_DIR_DST
-done
+# Refuse to overwrite an existing directory and quote every path.
+if [ -e "$PATH_TO_DEMO_DIR_DST" ]; then
+    echo "Demo directory already exists: $PATH_TO_DEMO_DIR_DST" >&2
+    exit 1
+fi
+mkdir --parents "$PATH_TO_DEMO_DIR_DST"
+cp -R "$PATH_TO_DEMO_DIR_SRC"/. "$PATH_TO_DEMO_DIR_DST"/
 
 # Open GRSync.
 grsync &
@@ -36,7 +37,7 @@ echo "3. When ready, press ENTER to terminate the demo."
 read key
 
 # Clean.
-rm -rf $PATH_TO_DEMO_DIR_DST
+rm -rf -- "$PATH_TO_DEMO_DIR_DST"
 
 # Bye.
 echo "Demo complete."
