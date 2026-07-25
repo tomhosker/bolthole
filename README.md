@@ -51,14 +51,24 @@ previews or applies an `rsync` transfer, and safely dismounts it. VeraCrypt owns
 all cryptographic operations and credential prompts; Bolthole does not accept,
 store, or log passphrases.
 
+The repository preserves the cryptographic recovery kit. On a supported Ubuntu
+or Raspberry Pi OS system, one command verifies and installs both the archived
+VeraCrypt release and Bolthole:
+
 ```sh
-./install.sh
-./bin/bolthole check
-./bin/bolthole mount /path/to/volume.hc vault
-./bin/bolthole sync /path/to/source vault       # preview only
-./bin/bolthole sync /path/to/source vault --apply
-./bin/bolthole unmount vault
+sudo ./install.sh
+bolthole check
+bolthole mount /path/to/volume.hc vault
+bolthole sync /path/to/source vault       # preview only
+bolthole sync /path/to/source vault --apply
+bolthole unmount vault
 ```
 
+To build only the architecture-independent Bolthole package, run
+`./scripts/build-package.sh`. It creates `dist/bolthole_0.1.0_all.deb`; the
+VeraCrypt package must be installed in the same APT transaction.
+
 Read [the setup and operating guide](docs/SETUP.md) before using real data.
+Read [the recovery-kit guide](docs/RECOVERY_KIT.md) for supported platforms,
+artifact verification, and long-term restore testing.
 Run the dependency-free test suite with `./tests/test_bolthole.sh`.

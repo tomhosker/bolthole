@@ -1,0 +1,4 @@
+*.deb binary
+*.gpg binary
+*.bz2 binary
+*.sig binary

@@ -4,11 +4,12 @@
 
 1. Start from a freshly installed, fully patched operating system and then
    disconnect it from all networks before handling protected data.
-2. Obtain VeraCrypt from its publisher on a separate trusted system. Verify the
-   download using the publisher's documented signature process before moving it
-   into the offline environment. Do not store keys or passphrases in this repo.
-3. Run `./install.sh` on an apt-based system to install `rsync`, then install the
-   verified VeraCrypt package. Run `./bin/bolthole check`.
+2. Verify the archived VeraCrypt signing-key fingerprint as described in
+   [the recovery-kit guide](RECOVERY_KIT.md). Do not store keys or passphrases
+   in this repo.
+3. Run `sudo ./install.sh` on a supported system. It verifies and installs the
+   archived VeraCrypt package and Bolthole without network access. Run
+   `bolthole check`.
 4. Create a VeraCrypt volume using VeraCrypt's interface. Choose its algorithm,
    filesystem, and backup strategy for your own threat model. Bolthole never
    creates or records a passphrase.
@@ -17,15 +18,15 @@
 
 ```sh
 # VeraCrypt prompts interactively; never put the passphrase on the command line.
-./bin/bolthole mount /media/removable/archive.hc records
+bolthole mount /media/removable/archive.hc records
 
 # Preview changes first. A trailing slash means "contents of records".
-./bin/bolthole sync "$HOME/records" records
+bolthole sync "$HOME/records" records
 
 # Apply after reviewing the preview. --delete is optional and destructive.
-./bin/bolthole sync "$HOME/records" records --apply
+bolthole sync "$HOME/records" records --apply
 
-./bin/bolthole unmount records
+bolthole unmount records
 ```
 
 Do not disconnect storage before unmounting. Confirm that the command succeeds,

@@ -1,0 +1,10 @@
+Package: bolthole
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: Bolthole maintainers <noreply@example.invalid>
+Depends: rsync, util-linux, veracrypt-console (>= 1.26.29)
+Description: Reproducible offline workflow for encrypted data
+ Bolthole provides a small, auditable command-line wrapper around VeraCrypt
+ and rsync for mounting encrypted volumes and synchronising data safely.

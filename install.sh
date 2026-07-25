@@ -1,20 +1,32 @@
 #!/bin/sh
 
-# Install the non-cryptographic runtime dependencies. VeraCrypt must be
-# installed separately from a package verified against its publisher's
-# signature; see docs/SETUP.md.
+# Build Bolthole, select the archived VeraCrypt package for this operating
+# system, verify the recovery kit, and install both packages in one APT
+# transaction. VeraCrypt is never downloaded, although APT may obtain ordinary
+# OS dependencies from configured repositories if they are not already present.
 set -eu
 
-command -v apt-get >/dev/null 2>&1 || {
-    echo "This installer currently supports apt-based systems only." >&2
+ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+VERSION=$(cat "$ROOT/VERSION")
+RELEASE="$ROOT/vendor/veracrypt/1.26.29"
+
+[ "$(id -u)" -eq 0 ] || {
+    echo "Run this installer as root: sudo ./install.sh" >&2
     exit 1
 }
+[ -r /etc/os-release ] || { echo "Cannot identify this operating system." >&2; exit 1; }
+. /etc/os-release
+architecture=$(dpkg --print-architecture)
 
-sudo apt-get update
-sudo apt-get install --yes rsync
+vendor=$("$ROOT/scripts/select-vendor.sh" \
+    "${ID:-unknown}" "${VERSION_ID:-unknown}" "$architecture") || {
+        echo "See docs/RECOVERY_KIT.md for the supported matrix." >&2
+        exit 1
+    }
 
-if ! command -v veracrypt >/dev/null 2>&1; then
-    echo "rsync installed. VeraCrypt is still required; follow docs/SETUP.md."
-else
-    echo "Bolthole dependencies are available. Run: ./bin/bolthole check"
-fi
+"$ROOT/scripts/verify-vendor.sh"
+"$ROOT/scripts/build-package.sh"
+
+apt-get install --yes "$RELEASE/packages/$vendor" "$ROOT/dist/bolthole_${VERSION}_all.deb"
+echo "Bolthole and the archived VeraCrypt release are installed."
+echo "Run: bolthole check"
