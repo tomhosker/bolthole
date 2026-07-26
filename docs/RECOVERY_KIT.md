@@ -2,11 +2,13 @@
 
 This repository archives the exact VeraCrypt 1.26.29 console packages used by
 Bolthole, rather than relying on them remaining downloadable in the future.
-`sudo ./install.sh` does not download VeraCrypt: it verifies the archive,
-selects the correct package, builds Bolthole, and gives both packages to APT
-together.
+`scripts/build-release.sh` verifies the archive and builds Bolthole, but it
+never installs software or requires root. It prints an explicit APT command
+containing the generated Bolthole package and the selected archived VeraCrypt
+package.
 
-APT may still download ordinary OS dependencies such as `rsync` or FUSE from
+When that command is run, APT may still download ordinary OS dependencies such
+as `rsync` or FUSE from
 the configured distribution repositories. For a completely air-gapped restore,
 retain a tested installation image and package media for each supported OS in
 addition to this repository.

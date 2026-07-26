@@ -7,9 +7,9 @@
 2. Verify the archived VeraCrypt signing-key fingerprint as described in
    [the recovery-kit guide](RECOVERY_KIT.md). Do not store keys or passphrases
    in this repo.
-3. Run `sudo ./install.sh` on a supported system. It verifies and installs the
-   archived VeraCrypt package and Bolthole without network access. Run
-   `bolthole check`.
+3. Run `./scripts/build-release.sh`. It verifies the archived VeraCrypt
+   packages and builds Bolthole without installing anything. Run the explicit
+   `sudo apt install` command it prints, then run `bolthole check`.
 4. Create a VeraCrypt volume using VeraCrypt's interface. Choose its algorithm,
    filesystem, and backup strategy for your own threat model. Bolthole never
    creates or records a passphrase.
