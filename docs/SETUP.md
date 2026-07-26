@@ -8,8 +8,9 @@
    [the recovery-kit guide](RECOVERY_KIT.md). Do not store keys or passphrases
    in this repo.
 3. Run `./scripts/build-release.sh`. It verifies the archived VeraCrypt
-   packages and builds Bolthole without installing anything. Run the explicit
-   `sudo apt install` command it prints, then run `bolthole check`.
+   packages and builds one self-contained `.deb` for each supported target
+   without installing anything. Install the package matching the target with
+   `sudo apt install ./dist/PACKAGE.deb`, then run `bolthole check`.
 4. Create a VeraCrypt volume using VeraCrypt's interface. Choose its algorithm,
    filesystem, and backup strategy for your own threat model. Bolthole never
    creates or records a passphrase.
@@ -18,15 +19,24 @@
 
 ```sh
 # VeraCrypt prompts interactively; never put the passphrase on the command line.
-bolthole mount /media/removable/archive.hc records
+bolthole mount /media/removable/archive.hc
 
-# Preview changes first. A trailing slash means "contents of records".
-bolthole sync "$HOME/records" records
+# Preview changes first.
+bolthole sync "$HOME/records"
 
 # Apply after reviewing the preview. --delete is optional and destructive.
-bolthole sync "$HOME/records" records --apply
+bolthole sync "$HOME/records" --apply
 
-bolthole unmount records
+bolthole unmount
+```
+
+The default mount label is `bolthole-vault`. To operate more than one vault,
+pass the same explicit name to each command:
+
+```sh
+bolthole mount /media/removable/archive.hc --vault-name records
+bolthole sync "$HOME/records" --vault-name records
+bolthole unmount --vault-name records
 ```
 
 Do not disconnect storage before unmounting. Confirm that the command succeeds,

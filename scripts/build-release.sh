@@ -3,25 +3,20 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BOLTHOLE_VERSION=$(cat "$ROOT/VERSION")
+PACKAGES="$ROOT/vendor/veracrypt/1.26.29/packages"
 
 "$ROOT/scripts/verify-vendor.sh"
-"$ROOT/scripts/build-package.sh"
+"$ROOT/scripts/build-bundle.sh" \
+    "$PACKAGES/veracrypt-console-1.26.29-Ubuntu-24.04-amd64.deb" \
+    ubuntu24.04_amd64
+"$ROOT/scripts/build-bundle.sh" \
+    "$PACKAGES/veracrypt-console-1.26.29-Ubuntu-24.04-arm64.deb" \
+    ubuntu24.04_arm64
+"$ROOT/scripts/build-bundle.sh" \
+    "$PACKAGES/veracrypt-console-1.26.29-Debian-13-arm64.deb" \
+    debian13_arm64
 
-printf '\nBuilt and verified dist/bolthole_%s_all.deb.\n' "$BOLTHOLE_VERSION"
-
-if [ -r /etc/os-release ] && command -v dpkg >/dev/null 2>&1; then
-    . /etc/os-release
-    architecture=$(dpkg --print-architecture)
-    if vendor=$("$ROOT/scripts/select-vendor.sh" \
-        "${ID:-unknown}" "${VERSION_ID:-unknown}" "$architecture" 2>/dev/null); then
-        printf 'To install the local packages explicitly, run:\n\n'
-        printf '  sudo apt install ./%s ./%s\n' \
-            "vendor/veracrypt/1.26.29/packages/$vendor" \
-            "dist/bolthole_${BOLTHOLE_VERSION}_all.deb"
-        exit 0
-    fi
-fi
-
-printf '%s\n' \
-    'This build host is not in the supported installation matrix.' \
-    'See docs/RECOVERY_KIT.md for the appropriate local VeraCrypt package.'
+printf '\nBuilt and verified release files:\n'
+printf '  dist/bolthole_%s_ubuntu24.04_amd64.deb\n' "$BOLTHOLE_VERSION"
+printf '  dist/bolthole_%s_ubuntu24.04_arm64.deb\n' "$BOLTHOLE_VERSION"
+printf '  dist/bolthole_%s_debian13_arm64.deb\n' "$BOLTHOLE_VERSION"

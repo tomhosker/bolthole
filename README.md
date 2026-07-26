@@ -51,32 +51,32 @@ previews or applies an `rsync` transfer, and safely dismounts it. VeraCrypt owns
 all cryptographic operations and credential prompts; Bolthole does not accept,
 store, or log passphrases.
 
-The repository preserves the cryptographic recovery kit. Build and verify the
-release without changing the host system:
+The repository preserves the cryptographic recovery kit. Build and verify three
+self-contained release packages without changing the host system:
 
 ```sh
 ./scripts/build-release.sh
 ```
 
-The script prints the appropriate installation command for supported hosts. For
-example, on Ubuntu 24.04 AMD64:
+Install the single package matching the target system. For example, on Ubuntu
+24.04 AMD64:
 
 ```sh
-sudo apt install \
-  ./vendor/veracrypt/1.26.29/packages/veracrypt-console-1.26.29-Ubuntu-24.04-amd64.deb \
-  ./dist/bolthole_0.1.0_all.deb
+sudo apt install ./dist/bolthole_0.1.0_ubuntu24.04_amd64.deb
 
 bolthole check
-bolthole mount /path/to/volume.hc vault
-bolthole sync /path/to/source vault       # preview only
-bolthole sync /path/to/source vault --apply
-bolthole unmount vault
+bolthole mount /path/to/volume.hc
+bolthole sync /path/to/source       # preview only
+bolthole sync /path/to/source --apply
+bolthole unmount
 ```
 
-To build only the architecture-independent Bolthole package without verifying
-the recovery kit, run
-`./scripts/build-package.sh`. It creates `dist/bolthole_0.1.0_all.deb`; the
-VeraCrypt package must be installed in the same APT transaction.
+Each `.deb` contains Bolthole and the byte-for-byte verified VeraCrypt console
+payload for that platform. Ordinary OS dependencies remain managed by APT.
+
+Pushing a tag matching `v$(cat VERSION)` runs the release workflow. It verifies
+and builds all three packages, creates `SHA256SUMS`, and publishes them as
+GitHub Release assets.
 
 Read [the setup and operating guide](docs/SETUP.md) before using real data.
 Read [the recovery-kit guide](docs/RECOVERY_KIT.md) for supported platforms,

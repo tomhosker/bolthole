@@ -6,18 +6,20 @@ set -eu
 
 PROGRAM=${0##*/}
 MOUNT_ROOT=${BOLTHOLE_MOUNT_ROOT:-"${XDG_RUNTIME_DIR:-/tmp}/bolthole-${UID:-$(id -u)}"}
+DEFAULT_VAULT_NAME=bolthole-vault
 
 usage() {
     cat <<EOF
 Usage:
   $PROGRAM check
-  $PROGRAM mount VOLUME [NAME]
-  $PROGRAM status [NAME]
-  $PROGRAM sync SOURCE NAME [--apply] [--delete]
-  $PROGRAM unmount [NAME]
+  $PROGRAM mount VOLUME [--vault-name NAME]
+  $PROGRAM status [--vault-name NAME]
+  $PROGRAM sync SOURCE [--vault-name NAME] [--apply] [--delete]
+  $PROGRAM unmount [--vault-name NAME]
 
-NAME defaults to vault. Synchronisation is a dry run unless --apply is given;
---delete additionally removes destination files absent from SOURCE.
+The vault name defaults to $DEFAULT_VAULT_NAME. Synchronisation is a dry run
+unless --apply is given; --delete additionally removes destination files absent
+from SOURCE.
 
 Environment:
   BOLTHOLE_MOUNT_ROOT  parent directory for mount points
@@ -41,7 +43,7 @@ valid_name() {
 }
 
 mount_point() {
-    name=${1:-vault}
+    name=${1:-$DEFAULT_VAULT_NAME}
     valid_name "$name" || die "invalid vault name: $name"
     printf '%s/%s\n' "$MOUNT_ROOT" "$name"
 }
@@ -56,28 +58,65 @@ is_mounted() {
 }
 
 command=${1:-help}
+[ "$#" -eq 0 ] || shift
 case "$command" in
     check)
+        [ "$#" -eq 0 ] || die "check does not accept arguments"
         need veracrypt
         need rsync
         printf 'Dependencies available. Mount root: %s\n' "$MOUNT_ROOT"
         ;;
     mount)
-        [ "$#" -ge 2 ] && [ "$#" -le 3 ] || die "mount requires VOLUME and optional NAME"
+        [ "$#" -ge 1 ] || die "mount requires VOLUME"
         need veracrypt
-        volume=$2
+        volume=$1
+        shift
+        vault_name=$DEFAULT_VAULT_NAME
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                *) die "unknown mount option: $1" ;;
+            esac
+        done
         [ -f "$volume" ] || [ -b "$volume" ] || die "volume does not exist: $volume"
-        point=$(mount_point "${3:-vault}")
-        mkdir -p "$point"
+        point=$(mount_point "$vault_name")
+        [ ! -e "$point" ] && [ ! -L "$point" ] || die "vault path already exists: $point"
+        mkdir -p "$MOUNT_ROOT"
+        chmod 700 "$MOUNT_ROOT"
+        mkdir "$point"
         chmod 700 "$MOUNT_ROOT" "$point"
-        is_mounted "$point" && die "already mounted: $point"
         printf 'Mounting %s at %s; VeraCrypt will request credentials.\n' "$volume" "$point"
-        veracrypt --text --mount "$volume" "$point"
+        if ! veracrypt --text --mount "$volume" "$point"; then
+            rmdir "$point" 2>/dev/null || true
+            die "VeraCrypt could not mount the volume"
+        fi
         ;;
     status)
-        [ "$#" -le 2 ] || die "status accepts only an optional NAME"
+        vault_name=$DEFAULT_VAULT_NAME
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                *) die "unknown status option: $1" ;;
+            esac
+        done
         need veracrypt
-        point=$(mount_point "${2:-vault}")
+        point=$(mount_point "$vault_name")
         if is_mounted "$point"; then
             printf 'mounted: %s\n' "$point"
         else
@@ -86,22 +125,32 @@ case "$command" in
         fi
         ;;
     sync)
-        [ "$#" -ge 3 ] || die "sync requires SOURCE and NAME"
+        [ "$#" -ge 1 ] || die "sync requires SOURCE"
         need rsync
-        source=$2
-        point=$(mount_point "$3")
-        shift 3
-        [ -d "$source" ] || die "source directory does not exist: $source"
-        is_mounted "$point" || die "vault is not mounted: $point"
+        source=$1
+        shift
+        vault_name=$DEFAULT_VAULT_NAME
         apply=false
         delete=false
-        for option in "$@"; do
-            case "$option" in
-                --apply) apply=true ;;
-                --delete) delete=true ;;
-                *) die "unknown sync option: $option" ;;
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                --apply) apply=true; shift ;;
+                --delete) delete=true; shift ;;
+                *) die "unknown sync option: $1" ;;
             esac
         done
+        point=$(mount_point "$vault_name")
+        [ -d "$source" ] || die "source directory does not exist: $source"
+        is_mounted "$point" || die "vault is not mounted: $point"
         set -- -a --human-readable --itemize-changes
         [ "$apply" = true ] || set -- "$@" --dry-run
         [ "$delete" = false ] || set -- "$@" --delete
@@ -109,9 +158,23 @@ case "$command" in
         rsync "$@" -- "$source/" "$point/"
         ;;
     unmount)
-        [ "$#" -le 2 ] || die "unmount accepts only an optional NAME"
+        vault_name=$DEFAULT_VAULT_NAME
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                *) die "unknown unmount option: $1" ;;
+            esac
+        done
         need veracrypt
-        point=$(mount_point "${2:-vault}")
+        point=$(mount_point "$vault_name")
         is_mounted "$point" || die "vault is not mounted: $point"
         veracrypt --text --dismount "$point"
         rmdir "$point" 2>/dev/null || true

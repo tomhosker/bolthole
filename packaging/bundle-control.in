@@ -1,0 +1,14 @@
+Package: bolthole
+Version: @BUNDLE_VERSION@
+Section: utils
+Priority: optional
+Architecture: @ARCHITECTURE@
+Maintainer: Bolthole maintainers <noreply@example.invalid>
+Depends: @VERACRYPT_DEPENDS@, rsync, util-linux
+Provides: veracrypt-console (= @VERACRYPT_VERSION@)
+Conflicts: veracrypt, veracrypt-console
+Replaces: veracrypt, veracrypt-console
+Description: Self-contained encrypted-data workflow and VeraCrypt console
+ Bolthole provides a small, auditable command-line workflow around the bundled
+ VeraCrypt console and rsync for mounting encrypted volumes and synchronising
+ data safely.

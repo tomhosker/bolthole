@@ -2,13 +2,12 @@
 
 This repository archives the exact VeraCrypt 1.26.29 console packages used by
 Bolthole, rather than relying on them remaining downloadable in the future.
-`scripts/build-release.sh` verifies the archive and builds Bolthole, but it
-never installs software or requires root. It prints an explicit APT command
-containing the generated Bolthole package and the selected archived VeraCrypt
-package.
+`scripts/build-release.sh` verifies the archive and builds a self-contained
+Bolthole-and-VeraCrypt `.deb` for every supported target. It never installs
+software or requires root.
 
-When that command is run, APT may still download ordinary OS dependencies such
-as `rsync` or FUSE from
+When a bundle is installed, APT may still download ordinary OS dependencies
+such as `rsync` or FUSE from
 the configured distribution repositories. For a completely air-gapped restore,
 retain a tested installation image and package media for each supported OS in
 addition to this repository.
@@ -24,6 +23,31 @@ addition to this repository.
 Raspberry Pi OS 32-bit is not in the initial matrix because VeraCrypt 1.26.29
 does not currently publish a Debian 13 `armhf` package. Do not install an ARM64
 package on a 32-bit OS.
+
+The corresponding release filenames are:
+
+```text
+bolthole_0.1.0_ubuntu24.04_amd64.deb
+bolthole_0.1.0_ubuntu24.04_arm64.deb
+bolthole_0.1.0_debian13_arm64.deb
+```
+
+Each bundle retains the upstream VeraCrypt maintainer scripts and dependencies,
+declares that it provides and replaces `veracrypt-console`, and includes the
+VeraCrypt licence. The build tests confirm that its VeraCrypt executable is
+byte-for-byte identical to the signed archived package.
+
+## Publishing a release
+
+Create and push a tag matching the version in `VERSION`:
+
+```sh
+git tag -a v0.1.0 -m "Bolthole 0.1.0"
+git push origin v0.1.0
+```
+
+The GitHub Actions workflow verifies and builds every bundle, creates a SHA-256
+manifest, and publishes the files on the repository's Releases page.
 
 ## Trust and preservation
 
