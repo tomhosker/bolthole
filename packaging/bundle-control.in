@@ -4,7 +4,7 @@ Section: utils
 Priority: optional
 Architecture: @ARCHITECTURE@
 Maintainer: Bolthole maintainers <noreply@example.invalid>
-Depends: @VERACRYPT_DEPENDS@, rsync, util-linux
+Depends: @VERACRYPT_DEPENDS@, diffutils, rsync, util-linux
 Provides: veracrypt-console (= @VERACRYPT_VERSION@)
 Conflicts: veracrypt, veracrypt-console
 Replaces: veracrypt, veracrypt-console

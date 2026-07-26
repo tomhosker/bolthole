@@ -19,25 +19,46 @@
 
 ```sh
 # VeraCrypt prompts interactively; never put the passphrase on the command line.
-bolthole mount /media/removable/archive.hc
+bolthole mount /media/removable/archive.hc --vault-name records
 
 # Preview changes first.
-bolthole sync "$HOME/records"
+bolthole sync "$HOME/records" --vault-name records
 
 # Apply after reviewing the preview. --delete is optional and destructive.
-bolthole sync "$HOME/records" --apply
+bolthole sync "$HOME/records" --vault-name records --apply
 
+bolthole unmount --vault-name records
+```
+
+To unmount every mounted VeraCrypt volume and remove all empty Bolthole vault
+directories:
+
+```sh
 bolthole unmount
 ```
 
-The default mount label is `bolthole-vault`. To operate more than one vault,
-pass the same explicit name to each command:
+When `--vault-name` is omitted from `mount`, Bolthole atomically creates and
+prints a unique name such as `bolthole-vault.Q7n4pK`. Use the printed name with
+subsequent commands. For predictable automation, pass the same explicit name to
+each command:
 
 ```sh
 bolthole mount /media/removable/archive.hc --vault-name records
 bolthole sync "$HOME/records" --vault-name records
 bolthole unmount --vault-name records
 ```
+
+Compare two mounted versions recursively:
+
+```sh
+bolthole compare version-a version-b
+```
+
+The command exits zero when they are identical and exits one after listing
+differing paths when they are not.
+
+After a successful unmount, Bolthole removes the corresponding mount directory.
+It never removes the encrypted volume.
 
 Do not disconnect storage before unmounting. Confirm that the command succeeds,
 then use the operating system's safe-eject mechanism. Destroy the temporary

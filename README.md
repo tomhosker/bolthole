@@ -46,10 +46,10 @@ Security should arise from sound architecture, well-understood tools, and discip
 
 ## Getting started
 
-Bolthole includes a small shell interface that mounts a VeraCrypt volume,
-previews or applies an `rsync` transfer, and safely dismounts it. VeraCrypt owns
-all cryptographic operations and credential prompts; Bolthole does not accept,
-store, or log passphrases.
+Bolthole includes a small shell interface that mounts VeraCrypt volumes,
+compares their complete directory trees, previews or applies an `rsync`
+transfer, and safely dismounts them. VeraCrypt owns all cryptographic operations
+and credential prompts; Bolthole does not accept, store, or log passphrases.
 
 The repository preserves the cryptographic recovery kit. Build and verify three
 self-contained release packages without changing the host system:
@@ -65,11 +65,17 @@ Install the single package matching the target system. For example, on Ubuntu
 sudo apt install ./dist/bolthole_0.1.0_ubuntu24.04_amd64.deb
 
 bolthole check
-bolthole mount /path/to/volume.hc
-bolthole sync /path/to/source       # preview only
-bolthole sync /path/to/source --apply
-bolthole unmount
+bolthole mount /path/to/version-a.hc
+# Vault name: bolthole-vault.Q7n4pK
+bolthole mount /path/to/version-b.hc
+# Vault name: bolthole-vault.m2Tx9R
+bolthole compare bolthole-vault.Q7n4pK bolthole-vault.m2Tx9R
 ```
+
+`mount` creates and prints a unique vault name. `compare` recursively checks
+both mounted directory trees, reports complete volume-relative paths for every
+difference, and exits successfully only when the trees are identical. The
+operating guide documents synchronization, unmounting, and advanced naming.
 
 Each `.deb` contains Bolthole and the byte-for-byte verified VeraCrypt console
 payload for that platform. Ordinary OS dependencies remain managed by APT.
@@ -81,4 +87,24 @@ GitHub Release assets.
 Read [the setup and operating guide](docs/SETUP.md) before using real data.
 Read [the recovery-kit guide](docs/RECOVERY_KIT.md) for supported platforms,
 artifact verification, and long-term restore testing.
-Run the dependency-free test suite with `./tests/test_bolthole.sh`.
+Run the dependency-free unit suites with:
+
+```sh
+./tests/unit/test_bolthole.sh
+./tests/unit/test_packaging.sh
+```
+
+The integration suite mounts the disposable encrypted fixtures in
+`tests/integration/data`, compares versions A/B and A/C, and always attempts to
+unmount them during cleanup:
+
+```sh
+sudo ./tests/integration/prepare_fixtures.sh  # one-time fixture update
+sudo ./tests/integration/test_compare.sh
+```
+
+Its embedded fixture password is public test data and must never protect real
+information. Versions A and B must be identical; version C differs only at
+`/images/image.jpg`. The test also makes a temporary clone of A, removes
+`/documents/nested/checklist.txt` from the clone, and verifies that Bolthole
+reports the absent file with its complete volume-relative path.

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bolthole-packaging-test.XXXXXX")
 trap 'rm -rf -- "$TMP"' EXIT HUP INT TERM
 VENDOR="$ROOT/vendor/veracrypt/1.26.29/packages"
