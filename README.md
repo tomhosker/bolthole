@@ -70,12 +70,14 @@ bolthole mount /path/to/version-a.hc
 bolthole mount /path/to/version-b.hc
 # Vault name: bolthole-vault.m2Tx9R
 bolthole compare bolthole-vault.Q7n4pK bolthole-vault.m2Tx9R
+bolthole sync bolthole-vault.Q7n4pK bolthole-vault.m2Tx9R  # preview
 ```
 
 `mount` creates and prints a unique vault name. `compare` recursively checks
 both mounted directory trees, reports complete volume-relative paths for every
-difference, and exits successfully only when the trees are identical. The
-operating guide documents synchronization, unmounting, and advanced naming.
+difference, and exits successfully only when the trees are identical. `sync`
+previews changes from its first vault to its second vault. The operating guide
+documents applying synchronization, unmounting, and advanced naming.
 
 Each `.deb` contains Bolthole and the byte-for-byte verified VeraCrypt console
 payload for that platform. Ordinary OS dependencies remain managed by APT.

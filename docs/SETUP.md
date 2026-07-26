@@ -21,13 +21,17 @@
 # VeraCrypt prompts interactively; never put the passphrase on the command line.
 bolthole mount /media/removable/archive.hc --vault-name records
 
-# Preview changes first.
-bolthole sync "$HOME/records" --vault-name records
+# Mount the destination volume separately.
+bolthole mount /media/removable/archive-backup.hc --vault-name records-backup
+
+# Preview changes from records to records-backup.
+bolthole sync records records-backup
 
 # Apply after reviewing the preview. --delete is optional and destructive.
-bolthole sync "$HOME/records" --vault-name records --apply
+bolthole sync records records-backup --apply
 
 bolthole unmount --vault-name records
+bolthole unmount --vault-name records-backup
 ```
 
 To unmount every mounted VeraCrypt volume and remove all empty Bolthole vault
@@ -44,8 +48,10 @@ each command:
 
 ```sh
 bolthole mount /media/removable/archive.hc --vault-name records
-bolthole sync "$HOME/records" --vault-name records
+bolthole mount /media/removable/archive-backup.hc --vault-name records-backup
+bolthole sync records records-backup
 bolthole unmount --vault-name records
+bolthole unmount --vault-name records-backup
 ```
 
 Compare two mounted versions recursively:

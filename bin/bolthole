@@ -13,13 +13,14 @@ Usage:
   $PROGRAM check
   $PROGRAM mount VOLUME [--vault-name NAME] [--password-stdin]
   $PROGRAM status --vault-name NAME
-  $PROGRAM sync SOURCE --vault-name NAME [--apply] [--delete]
+  $PROGRAM sync SOURCE_NAME DEST_NAME [--apply] [--delete]
   $PROGRAM unmount [--vault-name NAME]
   $PROGRAM compare LEFT_NAME RIGHT_NAME
 
 Mount generates a unique vault name unless --vault-name is supplied. Other
-commands require that name. Synchronisation is a dry run unless --apply is
-given; --delete additionally removes destination files absent from SOURCE.
+commands require that name. Synchronisation operates between two mounted
+vaults and is a dry run unless --apply is given; --delete additionally removes
+destination files absent from the source vault.
 
 Environment:
   BOLTHOLE_MOUNT_ROOT  parent directory for mount points
@@ -195,38 +196,33 @@ case "$command" in
         fi
         ;;
     sync)
-        [ "$#" -ge 1 ] || die "sync requires SOURCE"
+        [ "$#" -ge 2 ] || die "sync requires SOURCE_NAME and DEST_NAME"
         need rsync
-        source=$1
-        shift
-        vault_name=
+        source_name=$1
+        destination_name=$2
+        shift 2
+        [ "$source_name" != "$destination_name" ] ||
+            die "sync requires two different vault names"
         apply=false
         delete=false
         while [ "$#" -gt 0 ]; do
             case "$1" in
-                --vault-name)
-                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
-                    vault_name=$2
-                    shift 2
-                    ;;
-                --vault-name=*)
-                    vault_name=${1#*=}
-                    shift
-                    ;;
                 --apply) apply=true; shift ;;
                 --delete) delete=true; shift ;;
                 *) die "unknown sync option: $1" ;;
             esac
         done
-        [ -n "$vault_name" ] || die "sync requires --vault-name NAME"
-        point=$(mount_point "$vault_name")
-        [ -d "$source" ] || die "source directory does not exist: $source"
-        is_mounted "$point" || die "vault is not mounted: $point"
+        source=$(mount_point "$source_name")
+        destination=$(mount_point "$destination_name")
+        is_mounted "$source" || die "vault is not mounted: $source"
+        is_mounted "$destination" || die "vault is not mounted: $destination"
         set -- -a --human-readable --itemize-changes
         [ "$apply" = true ] || set -- "$@" --dry-run
         [ "$delete" = false ] || set -- "$@" --delete
-        printf '%s synchronization from %s to %s\n' "$(if [ "$apply" = true ]; then printf Applying; else printf Previewing; fi)" "$source" "$point"
-        rsync "$@" -- "$source/" "$point/"
+        printf '%s synchronization from vault %s to vault %s\n' \
+            "$(if [ "$apply" = true ]; then printf Applying; else printf Previewing; fi)" \
+            "$source_name" "$destination_name"
+        rsync "$@" -- "$source/" "$destination/"
         ;;
     unmount)
         vault_name=

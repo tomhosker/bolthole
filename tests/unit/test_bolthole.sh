@@ -4,8 +4,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 TMP=${TMPDIR:-/tmp}/bolthole-test-$$
 trap 'rm -rf -- "$TMP"' EXIT HUP INT TERM
-mkdir -p "$TMP/bin" "$TMP/mount" "$TMP/source"
-: > "$TMP/source/example"
+mkdir -p "$TMP/bin" "$TMP/mount"
 : > "$TMP/volume.hc"
 
 cat > "$TMP/bin/veracrypt" <<'EOF'
@@ -30,10 +29,17 @@ export BOLTHOLE_MOUNT_ROOT="$TMP/mount"
 grep -F "veracrypt --text --mount $TMP/volume.hc $TMP/mount/left" "$CALLS" >/dev/null
 
 : > "$MOUNTED"
-"$ROOT/bin/bolthole" sync "$TMP/source" --vault-name left >/dev/null
+mkdir "$TMP/mount/right"
+"$ROOT/bin/bolthole" sync left right >/dev/null
 grep -F -- '--dry-run' "$CALLS" >/dev/null
-"$ROOT/bin/bolthole" sync "$TMP/source" --vault-name left --apply --delete >/dev/null
+"$ROOT/bin/bolthole" sync left right --apply --delete >/dev/null
 grep -F -- '--delete --' "$CALLS" >/dev/null
+grep -F -- "$TMP/mount/left/ $TMP/mount/right/" "$CALLS" >/dev/null
+
+if "$ROOT/bin/bolthole" sync left left >/dev/null 2>&1; then
+    echo "vault was allowed to synchronize to itself" >&2
+    exit 1
+fi
 
 "$ROOT/bin/bolthole" unmount --vault-name left >/dev/null
 grep -F "veracrypt --text --dismount $TMP/mount/left" "$CALLS" >/dev/null
@@ -46,7 +52,7 @@ grep -F "veracrypt --text --mount $TMP/volume.hc $TMP/mount/records" "$CALLS" >/
 grep -F -- '--non-interactive --stdin --pim=0 --keyfiles= --protect-hidden=no' \
     "$CALLS" >/dev/null
 
-if "$ROOT/bin/bolthole" sync "$TMP/source" --vault-name '../escape' >/dev/null 2>&1; then
+if "$ROOT/bin/bolthole" sync records '../escape' >/dev/null 2>&1; then
     echo "unsafe vault name was accepted" >&2
     exit 1
 fi
