@@ -82,4 +82,13 @@ printf '%s\n' "$missing_output" | grep -Fx "$expected_missing" >/dev/null || {
 }
 
 printf '%s\n' "$missing_output"
-echo "Integration comparison tests passed."
+
+"$ROOT/bin/bolthole" sync version-a version-d --apply
+"$ROOT/bin/bolthole" compare version-a version-d |
+    grep -F 'Vaults version-a and version-d are identical.' >/dev/null
+[ -f "$BOLTHOLE_MOUNT_ROOT/version-d/$missing_path" ] || {
+    echo "Synchronization did not restore /$missing_path" >&2
+    exit 1
+}
+
+echo "Integration comparison and synchronization tests passed."
