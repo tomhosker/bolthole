@@ -1,0 +1,290 @@
+#!/bin/sh
+
+# A small, auditable wrapper around VeraCrypt and rsync. Cryptographic work and
+# passphrase handling are deliberately left to VeraCrypt.
+set -eu
+
+PROGRAM=${0##*/}
+MOUNT_ROOT=${BOLTHOLE_MOUNT_ROOT:-"${XDG_RUNTIME_DIR:-/tmp}/bolthole-${UID:-$(id -u)}"}
+
+usage() {
+    cat <<EOF
+Usage:
+  $PROGRAM check
+  $PROGRAM mount VOLUME [--vault-name NAME] [--password-stdin]
+  $PROGRAM status --vault-name NAME
+  $PROGRAM sync SOURCE_NAME DEST_NAME [--apply] [--delete]
+  $PROGRAM unmount [--vault-name NAME]
+  $PROGRAM compare LEFT_NAME RIGHT_NAME
+
+Mount generates a unique vault name unless --vault-name is supplied. Other
+commands require that name. Synchronisation operates between two mounted
+vaults and is a dry run unless --apply is given; --delete additionally removes
+destination files absent from the source vault.
+
+Environment:
+  BOLTHOLE_MOUNT_ROOT  parent directory for mount points
+EOF
+}
+
+die() {
+    printf '%s: %s\n' "$PROGRAM" "$*" >&2
+    exit 1
+}
+
+need() {
+    command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
+}
+
+valid_name() {
+    case "$1" in
+        ''|*[!A-Za-z0-9._-]*|.|..) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+mount_point() {
+    name=$1
+    valid_name "$name" || die "invalid vault name: $name"
+    printf '%s/%s\n' "$MOUNT_ROOT" "$name"
+}
+
+is_mounted() {
+    point=$1
+    if command -v mountpoint >/dev/null 2>&1; then
+        mountpoint -q "$point"
+    else
+        veracrypt --text --list "$point" >/dev/null 2>&1
+    fi
+}
+
+format_differences() {
+    left_root=$1
+    right_root=$2
+    left_label=$3
+    right_label=$4
+    awk \
+        -v left_root="$left_root/" \
+        -v right_root="$right_root/" \
+        -v left_label="$left_label" \
+        -v right_label="$right_label" '
+        index($0, "Files " left_root) == 1 {
+            rest = substr($0, length("Files " left_root) + 1)
+            separator = " and " right_root
+            position = index(rest, separator)
+            if (position > 0 && substr(rest, length(rest) - 6) == " differ") {
+                left_path = substr(rest, 1, position - 1)
+                right_path = substr(rest, position + length(separator), length(rest) - position - length(separator) - 6)
+                printf "File \047/%s\047 in vault \047%s\047 differs from file \047/%s\047 in vault \047%s\047.\n", left_path, left_label, right_path, right_label
+                next
+            }
+        }
+        index($0, "Only in " left_root) == 1 {
+            rest = substr($0, length("Only in " left_root) + 1)
+            position = index(rest, ": ")
+            if (position > 0) {
+                directory = substr(rest, 1, position - 1)
+                item = substr(rest, position + 2)
+                path = (directory == "" ? item : directory "/" item)
+                printf "Path \047/%s\047 exists only in vault \047%s\047.\n",
+                    path, left_label
+                next
+            }
+        }
+        index($0, "Only in " right_root) == 1 {
+            rest = substr($0, length("Only in " right_root) + 1)
+            position = index(rest, ": ")
+            if (position > 0) {
+                directory = substr(rest, 1, position - 1)
+                item = substr(rest, position + 2)
+                path = (directory == "" ? item : directory "/" item)
+                printf "Path \047/%s\047 exists only in vault \047%s\047.\n",
+                    path, right_label
+                next
+            }
+        }
+        { print "Difference: " $0 }
+    '
+}
+
+command=${1:-help}
+[ "$#" -eq 0 ] || shift
+case "$command" in
+    check)
+        [ "$#" -eq 0 ] || die "check does not accept arguments"
+        need veracrypt
+        need rsync
+        printf 'Dependencies available. Mount root: %s\n' "$MOUNT_ROOT"
+        ;;
+    mount)
+        [ "$#" -ge 1 ] || die "mount requires VOLUME"
+        need veracrypt
+        volume=$1
+        shift
+        vault_name=
+        password_stdin=false
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                --password-stdin)
+                    password_stdin=true
+                    shift
+                    ;;
+                *) die "unknown mount option: $1" ;;
+            esac
+        done
+        [ -f "$volume" ] || [ -b "$volume" ] || die "volume does not exist: $volume"
+        mkdir -p "$MOUNT_ROOT"
+        chmod 700 "$MOUNT_ROOT"
+        if [ -n "$vault_name" ]; then
+            point=$(mount_point "$vault_name")
+            [ ! -e "$point" ] && [ ! -L "$point" ] ||
+                die "vault path already exists: $point"
+            mkdir "$point"
+            chmod 700 "$point"
+        else
+            need mktemp
+            point=$(mktemp -d "$MOUNT_ROOT/bolthole-vault.XXXXXX") ||
+                die "could not create a unique vault path"
+            vault_name=${point##*/}
+        fi
+        printf 'Mounting %s at %s; VeraCrypt will request credentials.\n' "$volume" "$point"
+        if [ "$password_stdin" = true ]; then
+            set -- veracrypt --text --mount --non-interactive --stdin \
+                --pim=0 --keyfiles= --protect-hidden=no "$volume" "$point"
+        else
+            set -- veracrypt --text --mount "$volume" "$point"
+        fi
+        if ! "$@"; then
+            rmdir "$point" 2>/dev/null || true
+            die "VeraCrypt could not mount the volume"
+        fi
+        printf 'Vault name: %s\n' "$vault_name"
+        ;;
+    status)
+        vault_name=
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                *) die "unknown status option: $1" ;;
+            esac
+        done
+        [ -n "$vault_name" ] || die "status requires --vault-name NAME"
+        need veracrypt
+        point=$(mount_point "$vault_name")
+        if is_mounted "$point"; then
+            printf 'mounted: %s\n' "$point"
+        else
+            printf 'not mounted: %s\n' "$point"
+            exit 1
+        fi
+        ;;
+    sync)
+        [ "$#" -ge 2 ] || die "sync requires SOURCE_NAME and DEST_NAME"
+        need rsync
+        source_name=$1
+        destination_name=$2
+        shift 2
+        [ "$source_name" != "$destination_name" ] ||
+            die "sync requires two different vault names"
+        apply=false
+        delete=false
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --apply) apply=true; shift ;;
+                --delete) delete=true; shift ;;
+                *) die "unknown sync option: $1" ;;
+            esac
+        done
+        source=$(mount_point "$source_name")
+        destination=$(mount_point "$destination_name")
+        is_mounted "$source" || die "vault is not mounted: $source"
+        is_mounted "$destination" || die "vault is not mounted: $destination"
+        set -- -a --human-readable --itemize-changes
+        [ "$apply" = true ] || set -- "$@" --dry-run
+        [ "$delete" = false ] || set -- "$@" --delete
+        printf '%s synchronization from vault %s to vault %s\n' \
+            "$(if [ "$apply" = true ]; then printf Applying; else printf Previewing; fi)" \
+            "$source_name" "$destination_name"
+        rsync "$@" -- "$source/" "$destination/"
+        ;;
+    unmount)
+        vault_name=
+        while [ "$#" -gt 0 ]; do
+            case "$1" in
+                --vault-name)
+                    [ "$#" -ge 2 ] || die "--vault-name requires NAME"
+                    vault_name=$2
+                    shift 2
+                    ;;
+                --vault-name=*)
+                    vault_name=${1#*=}
+                    shift
+                    ;;
+                *) die "unknown unmount option: $1" ;;
+            esac
+        done
+        need veracrypt
+        if [ -z "$vault_name" ]; then
+            veracrypt --text --unmount
+            if [ -d "$MOUNT_ROOT" ]; then
+                find "$MOUNT_ROOT" -mindepth 1 -maxdepth 1 \
+                    -type d -empty -exec rmdir -- {} +
+                remaining=$(find "$MOUNT_ROOT" -mindepth 1 -maxdepth 1 \
+                    -type d -print -quit)
+                [ -z "$remaining" ] ||
+                    die "all volumes were unmounted, but a vault path is not empty: $remaining"
+            fi
+            printf 'Unmounted all VeraCrypt volumes.\n'
+            exit 0
+        fi
+        point=$(mount_point "$vault_name")
+        is_mounted "$point" || die "vault is not mounted: $point"
+        veracrypt --text --dismount "$point"
+        rmdir "$point" || die "volume was unmounted, but its vault path could not be removed: $point"
+        printf 'Unmounted %s\n' "$point"
+        ;;
+    compare)
+        [ "$#" -eq 2 ] || die "compare requires LEFT_NAME and RIGHT_NAME"
+        need diff
+        left_name=$1
+        right_name=$2
+        [ "$left_name" != "$right_name" ] || die "compare requires two different vault names"
+        left=$(mount_point "$left_name")
+        right=$(mount_point "$right_name")
+        is_mounted "$left" || die "vault is not mounted: $left"
+        is_mounted "$right" || die "vault is not mounted: $right"
+        set +e
+        differences=$(diff --recursive --brief --no-dereference -- "$left/" "$right/")
+        result=$?
+        set -e
+        case "$result" in
+            0) printf 'Vaults %s and %s are identical.\n' "$left_name" "$right_name" ;;
+            1)
+                printf '%s\n' "$differences" |
+                    format_differences "$left" "$right" "$left_name" "$right_name"
+                printf 'Vaults %s and %s differ.\n' "$left_name" "$right_name"
+                exit 1
+                ;;
+            *) die "comparison failed" ;;
+        esac
+        ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; die "unknown command: $command" ;;
+esac
